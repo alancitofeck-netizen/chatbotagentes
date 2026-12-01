@@ -1,0 +1,23 @@
+# Deploy del CRM en Netlify (reemplaza a Vercel).
+# Netlify detecta Next.js solo e instala su adaptador; acá solo se fija lo que
+# no conviene dejar librado a la detección automática.
+
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  # Next 16 pide Node >= 20.9.
+  NODE_VERSION = "22"
+
+[functions]
+  # pdfkit lee sus métricas de fuentes (.afm) del disco con
+  # fs.readFileSync(__dirname + "/data/..."), y por eso está en
+  # serverExternalPackages (next.config.ts). Se incluyen a mano para que nunca
+  # falten en la función, aunque el rastreo automático de archivos no las vea.
+  included_files = ["node_modules/pdfkit/js/data/**"]
+
+# Los crons NO viven acá: los dispara pg_cron desde Supabase
+# (supabase/migrations/0203_cron_base_url_netlify.sql). No uses Scheduled
+# Functions de Netlify para lo mismo, porque correrían dos veces y consumirían
+# créditos del plan.

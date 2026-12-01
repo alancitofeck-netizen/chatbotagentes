@@ -113,10 +113,10 @@ export async function sendNotificationEmail(params: {
   const fromEmail = process.env.FROM_EMAIL;
   if (!fromEmail) return { ok: false, error: "FROM_EMAIL no está configurada." };
 
-  // Same production URL already hardcoded in 0029_pgcron_buffer_flush.sql —
-  // no NEXT_PUBLIC_APP_URL/VERCEL_URL convention exists anywhere else in
-  // this project to read it from instead.
-  const absoluteActionUrl = params.actionUrl ? new URL(params.actionUrl, "https://chatbotagentes.vercel.app").toString() : null;
+  // Dominio propio de producción (el mismo de metadataBase en
+  // src/app/layout.tsx). Antes apuntaba a chatbotagentes.vercel.app, que deja
+  // de existir con la mudanza a Netlify (0203_cron_base_url_netlify.sql).
+  const absoluteActionUrl = params.actionUrl ? new URL(params.actionUrl, "https://www.growthlink.uk").toString() : null;
 
   const { error } = await getResendClient().emails.send({
     from: fromEmail,

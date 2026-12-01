@@ -333,7 +333,7 @@ async function resyncUploadedBundleKey(miniAppId: string, apiKey: string): Promi
   }
 
   const headerList = await headers();
-  const host = headerList.get("host") ?? "chatbotagentes.vercel.app";
+  const host = headerList.get("host") ?? "www.growthlink.uk";
   const proto = headerList.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
   const sdkOrigin = `${proto}://${host}`;
 
