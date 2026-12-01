@@ -9,6 +9,30 @@ const GUEST_ONLY_PATHS = ["/login", "/register", "/forgot-password"];
 const PROTECTED_PREFIXES = ["/dashboard", "/select-workspace"];
 const ACTIVE_WORKSPACE_COOKIE = "gl_active_workspace";
 
+/** Rutas a las que una sesión con 2FA pendiente (aal1 con aal2 requerido)
+ * sí puede entrar: el propio paso de verificación y el resto del flujo de
+ * login, y los endpoints que no dependen de la sesión del usuario (webhooks,
+ * crons, APIs públicas de mini apps). Todo lo demás exige el segundo factor,
+ * incluidas las rutas de (protected)/ y /api/*. Antes el chequeo solo cubría
+ * /dashboard y /select-workspace, así que con la contraseña sola se podía
+ * entrar directo a /crm, /finanzas, /polizas, etc. */
+const MFA_EXEMPT_PREFIXES = [
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/reset-password",
+  "/confirm-email",
+  "/access-denied",
+  "/api/public",
+  "/api/webhooks",
+  "/api/cron",
+  "/api/integrations/manychat/webhook",
+];
+
+function isMfaExempt(pathname: string): boolean {
+  return MFA_EXEMPT_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
 const FORBIDDEN_HTML = `<!doctype html>
 <html lang="es">
 <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Acceso denegado — Growth Link</title>
@@ -74,7 +98,9 @@ export async function middleware(request: NextRequest) {
 
   // 2FA real (src/lib/profile/actions.ts) — una sesión con password ya
   // validado pero sin el segundo factor pasado todavía en ESTE navegador
-  // (aal1, con aal2 pendiente) no puede ver rutas protegidas. Cubre el caso
+  // (aal1, con aal2 pendiente) no puede entrar a ninguna ruta salvo las de
+  // MFA_EXEMPT_PREFIXES. Las páginas redirigen a /login/verify-mfa; /api/*
+  // responde 401 en JSON (un redirect no le sirve a un fetch). Cubre el caso
   // que signIn (src/app/login/actions.ts) no cubre: una cookie de sesión ya
   // existente (ej. quedó abierta hace días) que todavía no completó el
   // segundo factor. Solo se activa para cuentas que de verdad enrolaron
@@ -83,10 +109,13 @@ export async function middleware(request: NextRequest) {
   // error real (no el caso "falta verificar", sino una falla de red/API)
   // se ignora y deja pasar — nunca bloquea a todo el mundo por una falla
   // transitoria de Supabase.
-  if (isProtected && user) {
+  if (user && !isMfaExempt(pathname)) {
     try {
       const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
       if (aal && aal.nextLevel === "aal2" && aal.currentLevel !== aal.nextLevel) {
+        if (pathname.startsWith("/api/")) {
+          return NextResponse.json({ error: "mfa_required" }, { status: 401 });
+        }
         const verifyUrl = new URL("/login/verify-mfa", request.url);
         verifyUrl.searchParams.set("next", pathname);
         return NextResponse.redirect(verifyUrl);

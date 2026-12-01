@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -197,4 +198,39 @@ export async function uploadYCloudMedia(
     console.error("[ycloud] network error uploading media:", err);
     return null;
   }
+}
+
+
+/** Tolerancia para el timestamp de YCloud-Signature (anti-replay). Es la que
+ * usa el ejemplo de la documentación de YCloud; no es un requisito de YCloud. */
+export const YCLOUD_SIGNATURE_TOLERANCE_SECONDS = 300;
+
+/**
+ * Verifica el header `YCloud-Signature: t=<unix segundos>,s=<hex>` según
+ * docs.ycloud.com/reference/webhook-integration-guide: HMAC-SHA256 con el
+ * signing secret del endpoint sobre `${t}.${rawBody}` (el body crudo, sin
+ * re-serializar), en hex, comparado en tiempo constante.
+ */
+export function verifyYCloudSignatureHeader(
+  header: string | null,
+  rawBody: string,
+  secret: string,
+  nowSeconds: number = Math.floor(Date.now() / 1000),
+): boolean {
+  if (!header || !secret) return false;
+  const parts = new Map<string, string>();
+  for (const segment of header.split(",")) {
+    const eq = segment.indexOf("=");
+    if (eq > 0) parts.set(segment.slice(0, eq).trim(), segment.slice(eq + 1).trim());
+  }
+  const t = parts.get("t");
+  const s = parts.get("s");
+  if (!t || !s || !/^\d+$/.test(t) || !/^[0-9a-f]+$/i.test(s)) return false;
+  if (Math.abs(nowSeconds - Number(t)) > YCLOUD_SIGNATURE_TOLERANCE_SECONDS) return false;
+
+  const expected = createHmac("sha256", secret).update(`${t}.${rawBody}`).digest("hex");
+  const expectedBuf = Buffer.from(expected, "utf8");
+  const providedBuf = Buffer.from(s.toLowerCase(), "utf8");
+  if (expectedBuf.length !== providedBuf.length) return false;
+  return timingSafeEqual(expectedBuf, providedBuf);
 }
