@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { randomUUID } from "node:crypto";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
-import { normalizeE164, resolveWorkspaceIdForYCloudAccount, getYCloudCredentials, downloadYCloudMedia } from "@/lib/integrations/ycloud";
+import { normalizeE164, resolveWorkspaceIdForYCloudAccount, getYCloudCredentials, downloadYCloudMedia, verifyYCloudSignatureHeader } from "@/lib/integrations/ycloud";
 import { ingestInboundWhatsAppMessage, ingestWhatsAppStatusUpdate, ingestWhatsAppReaction } from "@/lib/messaging/ingest";
 import { isReferralsOnlyModeEnabled, isPhoneAuthorizedReferral } from "@/lib/messaging/referralAuthorization";
 
@@ -26,19 +26,20 @@ import { isReferralsOnlyModeEnabled, isPhoneAuthorizedReferral } from "@/lib/mes
  */
 
 /**
- * ⚠️ Documented Blueprint gap (08-integrations.md, 12-security-audit.md #5):
- * YCloud's public docs don't specify a webhook signature/HMAC mechanism.
- * Planned mitigation once confirmed with YCloud support: a static secret
- * header (compared with `crypto.timingSafeEqual`, never `===`, to avoid
- * timing attacks) as the primary check, with the webhook's URL path secret
- * as defense-in-depth. Until that's confirmed, this always returns `true` —
- * every request is accepted. Do not treat this endpoint as authenticated
- * until this function is actually implemented.
+ * Firma de YCloud (header `YCloud-Signature`, HMAC-SHA256, ver
+ * verifyYCloudSignatureHeader en src/lib/integrations/ycloud.ts). El secreto
+ * es el "signing secret" que devuelve YCloud al registrar el endpoint, en la
+ * variable YCLOUD_WEBHOOK_SECRET. Sin esa variable se rechaza todo: antes
+ * esta función devolvía siempre true y cualquiera con la URL podía meter
+ * mensajes falsos en el inbox (y disparar respuestas del agente de IA).
  */
 function verifyYCloudSignature(request: NextRequest, rawBody: string): boolean {
-  void request;
-  void rawBody;
-  return true;
+  const secret = process.env.YCLOUD_WEBHOOK_SECRET;
+  if (!secret) {
+    console.error("[ycloud-webhook] YCLOUD_WEBHOOK_SECRET is not configured — rejecting all requests.");
+    return false;
+  }
+  return verifyYCloudSignatureHeader(request.headers.get("ycloud-signature"), rawBody, secret);
 }
 
 /**
@@ -398,20 +399,26 @@ async function processYCloudEvent(payload: unknown): Promise<void> {
 export async function POST(request: NextRequest) {
   const rawBody = await request.text();
 
-  let payload: unknown = null;
-  try {
-    payload = rawBody ? JSON.parse(rawBody) : null;
-  } catch {
-    console.error("[ycloud-webhook] received a non-JSON body:", rawBody);
-    return NextResponse.json({ error: "invalid_json" }, { status: 400 });
-  }
-
+  // La firma se verifica antes de parsear o loguear nada.
   if (!verifyYCloudSignature(request, rawBody)) {
     console.warn("[ycloud-webhook] signature verification failed, rejecting");
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  console.log("[ycloud-webhook] event received:", JSON.stringify(payload, null, 2));
+  let payload: unknown = null;
+  try {
+    payload = rawBody ? JSON.parse(rawBody) : null;
+  } catch {
+    console.error("[ycloud-webhook] received a non-JSON body");
+    return NextResponse.json({ error: "invalid_json" }, { status: 400 });
+  }
+
+  // Solo tipo e id: el payload completo trae teléfonos y textos de los leads,
+  // que no tienen por qué quedar en los logs del hosting.
+  {
+    const meta = payload as { id?: unknown; type?: unknown } | null;
+    console.log(`[ycloud-webhook] event received: type=${String(meta?.type)} id=${String(meta?.id)}`);
+  }
 
   const envelope = payload as YCloudWebhookEnvelope;
   const supabase = createServiceRoleClient();
