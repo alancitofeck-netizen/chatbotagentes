@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Multi-tenant conversational SaaS platform for WhatsApp: a shared core (workspaces, contacts, WhatsApp inbox, AI engine, generic pipeline, calendar, integrations) with independently-activatable vertical modules per workspace — starting with a CRM/sales-support module and an ATS/recruiting module. Stack: Next.js (App Router) + Tailwind CSS, Supabase (auth + backend/database), deployed on Vercel. Integrations: YCloud (WhatsApp BSP), OpenRouter (LLM gateway), HighLevel (external CRM/calendar).
+Multi-tenant conversational SaaS platform for WhatsApp: a shared core (workspaces, contacts, WhatsApp inbox, AI engine, generic pipeline, calendar, integrations) with independently-activatable vertical modules per workspace — starting with a CRM/sales-support module and an ATS/recruiting module. Stack: Next.js (App Router) + Tailwind CSS, Supabase (auth + backend/database), deployed on Netlify. Integrations: YCloud (WhatsApp BSP), OpenRouter (LLM gateway), HighLevel (external CRM/calendar).
 
 The app-specific product code is not yet implemented — this repo currently holds the base scaffold plus Supabase wiring. **The full architecture is designed in [docs/blueprint/](docs/blueprint/) — read it before planning or implementing any feature.**
 
@@ -71,9 +71,15 @@ Do not read/write Supabase auth cookies manually outside these helpers — the s
 
 ### Deployment
 
-Deploy target is Vercel, currently on the **Hobby** plan — [vercel.json](vercel.json) exists solely to configure a Cron Job, and its schedule must stay at daily-or-coarser (Hobby only allows Cron Jobs to run once a day; anything more frequent blocks deployment). Remember to set the same Supabase env vars in the Vercel project settings.
+Deploy target is **Netlify, Free plan** (moved off Vercel in December 2026), configured in [netlify.toml](netlify.toml). Production domain: `https://www.growthlink.uk`. Set the same env vars in the Netlify site settings.
 
-The Buffer Inteligente's real flush cadence does **not** come from that Vercel Cron Job — it runs via **pg_cron + pg_net inside Supabase** (`supabase/migrations/0029_pgcron_buffer_flush.sql`), which isn't subject to Vercel plan limits at all. The Vercel Cron entry is a once-daily safety net only. If/when this project moves to Vercel Pro, the Vercel Cron schedule *could* be tightened again, but there's no need to — pg_cron already covers the near-real-time requirement independent of plan.
+Constraints of the Free plan that code changes must respect:
+
+- **300 credits/month, hard cap.** When they run out, the whole site is paused until the next month. A production deploy costs 15 credits; deploy previews and branch deploys are free. Batch changes and merge to production sparingly.
+- **Every function invocation costs credits** (compute + requests). Never add high-frequency polling (e.g. every few seconds) without checking the monthly cost.
+- **Synchronous functions time out at ~10 s.** `maxDuration` exports are ignored on Netlify. Long work must be split into resumable chunks (as process-imports already does).
+
+**All scheduled work runs via pg_cron + pg_net inside Supabase**, never via Netlify Scheduled Functions. The jobs read their base URL from `private.app_config` (key `app_base_url`). To move hosts again, change that row; no migration is needed. Current jobs and cadence: [supabase/migrations/0203_cron_base_url_netlify.sql](supabase/migrations/0203_cron_base_url_netlify.sql).
 
 ### WhatsApp Web worker (second WhatsApp channel, separate deployment)
 
