@@ -27,7 +27,7 @@ export default async function AsesoriasPage() {
   }, null);
   const referidos = referralActivity.length;
   const advisorName = (user.user_metadata?.full_name as string | undefined) ?? null;
-  // Sistema de Referidos: privado, solo en las cuentas del grupo (0196).
+  // Sistema de Referidos (0196): toda cuenta lo tiene (getReferralSystemGroup lo crea si falta).
   const referralGroup = await getReferralSystemGroup(workspaceId);
   const referralSessions = referralGroup ? await getReferralSessions(workspaceId) : [];
   const referralSystem = referralGroup
