@@ -1,4 +1,5 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { createClient } from "@/lib/supabase/server";
@@ -8,8 +9,9 @@ import { autoStartReferralConversationIfEligible } from "@/lib/asesorias/autoSta
 import { triggerReferralExport } from "@/lib/asesorias/referralExport/runner";
 
 /**
- * Asesorías → "Sistema de Referidos" (0196_referral_system.sql): privado para las cuentas de
- * `referral_system_partners`, y compartido entre las cuentas del mismo grupo. Cada sesión existe
+ * Asesorías → "Sistema de Referidos" (0196_referral_system.sql): lo tiene toda cuenta (ver
+ * getReferralSystemGroup), propio o compartido con las otras cuentas de su grupo en
+ * `referral_system_partners`. Cada sesión existe
  * una vez por cuenta (la original + una copia `mirror_of` en cada otra cuenta del grupo), así cada
  * cuenta tiene sus propios referidos y contactos con su RLS normal; el servidor mantiene las copias
  * iguales. Todo lo que escribe en otra cuenta va por service-role, siempre después de verificar que
@@ -23,11 +25,21 @@ export interface ReferralSystemGroup {
   workspaceIds: string[];
 }
 
-/** Grupo del Sistema de Referidos de una cuenta, o null si no lo tiene (es privado). */
+/** Grupo del Sistema de Referidos de una cuenta. Todas las cuentas lo tienen: la que todavía no tiene
+ * fila en referral_system_partners recibe acá un grupo propio (solo ella), sin plantilla guardada, así sus
+ * sesiones arrancan con la plantilla por defecto del HTML — nunca con la de otra cuenta. Se hace al leer,
+ * no al registrarse, para cubrir cualquier cuenta sin importar cómo se creó. null solo si falla la base. */
 export async function getReferralSystemGroup(workspaceId: string): Promise<ReferralSystemGroup | null> {
   const service = createServiceRoleClient();
-  const { data: own } = await service.from("referral_system_partners").select("group_id").eq("workspace_id", workspaceId).maybeSingle();
-  if (!own) return null;
+  let { data: own } = await service.from("referral_system_partners").select("group_id").eq("workspace_id", workspaceId).maybeSingle();
+  if (!own) {
+    // ignoreDuplicates: dos pedidos a la vez de la misma cuenta nueva no crean dos grupos (workspace_id es la PK).
+    await service
+      .from("referral_system_partners")
+      .upsert({ workspace_id: workspaceId, group_id: randomUUID() }, { onConflict: "workspace_id", ignoreDuplicates: true });
+    ({ data: own } = await service.from("referral_system_partners").select("group_id").eq("workspace_id", workspaceId).maybeSingle());
+    if (!own) return null;
+  }
   const { data: all } = await service.from("referral_system_partners").select("workspace_id").eq("group_id", own.group_id as string);
   return { groupId: own.group_id as string, workspaceIds: (all ?? []).map((r) => r.workspace_id as string) };
 }

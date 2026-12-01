@@ -257,7 +257,7 @@ export async function deleteAsesoriaAction(asesoriaId: string): Promise<void> {
 }
 
 /** Asesorías → Sistema de Referidos: sesión nueva en esta cuenta y su copia en las otras cuentas del grupo
- * (0196). Solo para cuentas que lo tienen (es privado). */
+ * (0196). Toda cuenta lo tiene (getReferralSystemGroup lo crea si falta). */
 export async function createReferralSessionAction(): Promise<{ id: string }> {
   const { workspaceId, role, isSupervising } = await requireActiveWorkspace();
   if (isSupervising) throw new Error("Modo supervisor: no podés crear sesiones en una cuenta que no es la tuya.");

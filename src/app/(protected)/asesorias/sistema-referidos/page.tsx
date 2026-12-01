@@ -10,7 +10,7 @@ import { ReferralSessionsShell } from "./ReferralSessionsShell";
 
 export const metadata: Metadata = { title: "Sistema de Referidos — Growth Link" };
 
-/** Asesorías → Sistema de Referidos (0196): privado para las cuentas del grupo. */
+/** Asesorías → Sistema de Referidos (0196): lo tiene toda cuenta, propio o compartido con su grupo. */
 export default async function SistemaReferidosPage() {
   const { workspaceId } = await requireActiveWorkspace();
   if (!(await isModuleEnabled(workspaceId, "asesorias"))) return <ModuleDisabledState moduleName="Asesorías" />;
