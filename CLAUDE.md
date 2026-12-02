@@ -77,6 +77,7 @@ Constraints of the Free plan that code changes must respect:
 
 - **300 credits/month, hard cap.** When they run out, the whole site is paused until the next month. A production deploy costs 15 credits; deploy previews and branch deploys are free. Batch changes and merge to production sparingly.
 - **Every function invocation costs credits** (compute + requests). Never add high-frequency polling (e.g. every few seconds) without checking the monthly cost.
+- **Supabase is on the Free plan too** (500 MB database, no daily backups, paused after a week without activity). Keep `cron.job_run_details` purged (job `purge-cron-run-history`, migration 0205) and don't add tables that grow without bound.
 - **Synchronous functions time out at ~10 s.** `maxDuration` exports are ignored on Netlify. Long work must be split into resumable chunks (as process-imports already does).
 
 **All scheduled work runs via pg_cron + pg_net inside Supabase**, never via Netlify Scheduled Functions. The jobs read their base URL from `private.app_config` (key `app_base_url`). To move hosts again, change that row; no migration is needed. Current jobs and cadence: [supabase/migrations/0203_cron_base_url_netlify.sql](supabase/migrations/0203_cron_base_url_netlify.sql).
