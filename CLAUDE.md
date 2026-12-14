@@ -80,7 +80,7 @@ Constraints of the Free plan that code changes must respect:
 - **Supabase is on the Free plan too** (500 MB database, no daily backups, paused after a week without activity). Keep `cron.job_run_details` purged (job `purge-cron-run-history`, migration 0205) and don't add tables that grow without bound.
 - **Synchronous functions time out at ~10 s.** `maxDuration` exports are ignored on Netlify. Long work must be split into resumable chunks (as process-imports already does).
 
-**All scheduled work runs via pg_cron + pg_net inside Supabase**, never via Netlify Scheduled Functions. The jobs read their base URL from `private.app_config` (key `app_base_url`). To move hosts again, change that row; no migration is needed. Current jobs and cadence: [supabase/migrations/0203_cron_base_url_netlify.sql](supabase/migrations/0203_cron_base_url_netlify.sql).
+**All scheduled work runs via pg_cron + pg_net inside Supabase**, never via Netlify Scheduled Functions. The jobs read their base URL from `private.app_config` (key `app_base_url`). To move hosts again, change that row; no migration is needed. Current jobs and cadence: [0203](supabase/migrations/0203_cron_base_url_netlify.sql), updated by [0206](supabase/migrations/0206_cron_only_when_needed.sql): **a cron must only call Netlify when there is pending work** — check for it in SQL first (see `private.minute_tick()` and `private.cron_call()`). Calling a function every minute "just in case" burned 180 Netlify credits in 13 days.
 
 ### WhatsApp Web worker (second WhatsApp channel, separate deployment)
 
