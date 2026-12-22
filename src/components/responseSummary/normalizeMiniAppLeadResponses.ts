@@ -12,6 +12,8 @@ import type { ResponseViewModel } from "./types";
  * cualquier templateKey sin preguntas reales (Simulador, Calculadora, App
  * Vinculada — son calculadoras, no cuestionarios). */
 const GENERIC_FIELD_LABELS: Record<string, string> = {
+  // Resumen en una línea que mandan las apps vinculadas (p. ej. las de Patricia Luna): va primero.
+  resultado: "Resultado de la simulación",
   edad: "Edad",
   edad_retiro: "Edad de retiro",
   ahorro_mensual: "Ahorro mensual",
@@ -164,6 +166,13 @@ const GENERIC_FIELD_LABELS: Record<string, string> = {
   dia_preferido: "Día preferido",
   horario_preferido: "Horario preferido",
   referidoPor: "Referido por",
+  // App Vinculada — herramientas de Patricia Luna. Reusan las claves de arriba (cotizador GMM, meta
+  // universitaria, simulador de retiro, Vida Mujer); estas son solo las que no existían.
+  beneficiario: "A quién quiere proteger",
+  cobertura_interes: "Cobertura opcional de interés",
+  crecimiento_estimado: "Crecimiento estimado",
+  equivalente_mensual_universidad: "Equivale por mes de universidad",
+  recommended: "¿Le recomendaron la calculadora?",
 };
 
 /** Claves técnicas que mandan las plantillas o el SDK (identificadores internos, sesión, página de
@@ -178,6 +187,9 @@ const SKIP_GENERIC_KEYS = new Set([
   "pagina_origen",
   "consent",
   "consentimiento",
+  // La casilla de consentimiento de HTML subidos, tal como la lee la captura automática del SDK.
+  "leadConsent",
+  "lead-consent",
 ]);
 
 /** Valores guardados como códigos que se muestran como texto. */
