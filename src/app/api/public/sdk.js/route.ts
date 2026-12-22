@@ -134,6 +134,17 @@ const SDK_SOURCE = `
   var LASTNAME_SET = buildAliasSet(LASTNAME_ALIASES);
   var REVERSE_ALIAS = buildReverseAliasMap();
 
+  // Muchos HTML generados nombran los campos del formulario de cierre
+  // "lead-name"/"leadPhone"/"lead_email" — sin el prefijo son alias
+  // conocidos, pero con él no matcheaban y el lead se perdía en silencio.
+  // Solo se recorta si lo que queda es un alias reconocido.
+  function stripLeadPrefix(norm) {
+    if (norm.indexOf("lead") !== 0) return norm;
+    var rest = norm.slice(4);
+    if (NAME_ISH_SET[rest] || LASTNAME_SET[rest] || REVERSE_ALIAS[rest]) return rest;
+    return norm;
+  }
+
   // "nombre"/"name"/"firstname" alone is ambiguous (full name in a
   // single-field form, or just a first name in a form that also has a
   // separate apellido/lastname field) — resolved by combining the two only
@@ -146,7 +157,7 @@ const SDK_SOURCE = `
       if (!Object.prototype.hasOwnProperty.call(raw, rawKey)) continue;
       var value = raw[rawKey];
       if (value === "" || value === null || value === undefined) continue;
-      var norm = normalizeKey(rawKey);
+      var norm = stripLeadPrefix(normalizeKey(rawKey));
       if (LASTNAME_SET[norm]) {
         lastName = value;
         continue;
